@@ -1,4 +1,8 @@
 spring:
+  autoconfigure:
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+  application:
+    name: api-gateway
   cloud:
     gateway:
       server:
@@ -66,6 +70,18 @@ jwt:
   secret: ${JWT_SECRET:VvyRVvEHvgAySvx17fYT6sCr1AXkuDvW66uiuFDwfVP}
   access-token-validity-ms: 900000
 
+management:
+  server:
+    port: 9091
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
 logging:
-  level:
-    org.springframework.security: DEBUG
+  structured:
+    format:
+      console: ecs

@@ -2,6 +2,7 @@ services:
   frontend:
       build: ./frontend
       # container_name: frontend
+      restart: unless-stopped
       ports:
         - 8000:3000
       configs:
@@ -11,17 +12,17 @@ services:
         - school_external_network
       depends_on:
         api-gateway:
-          condition: service_started
+          condition: service_healthy
         auth-service:
-            condition: service_started
+            condition: service_healthy
         school-structure-service:
-          condition: service_started
+          condition: service_healthy
         grade-service:
-          condition: service_started
+          condition: service_healthy
         schedule-service:
-          condition: service_started
+          condition: service_healthy
         teaching-service:
-          condition: service_started
+          condition: service_healthy
 
   api-gateway:
     build:
@@ -35,15 +36,15 @@ services:
       - school_internal_network
     depends_on:
       auth-service:
-        condition: service_started
+        condition: service_healthy
       school-structure-service:
-        condition: service_started
+        condition: service_healthy
       grade-service:
-        condition: service_started
+        condition: service_healthy
       schedule-service:
-        condition: service_started
+        condition: service_healthy
       teaching-service:
-        condition: service_started
+        condition: service_healthy
 
   school-structure-service:
     build:
@@ -63,6 +64,8 @@ services:
         target: DB_PASSWORD
     depends_on:
       school-structure-service-db:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
 
   grade-service:
@@ -87,7 +90,7 @@ services:
       grade-service-db:
         condition: service_healthy
       school-structure-service:
-        condition: service_started
+        condition: service_healthy
 
   schedule-service:
     build:
@@ -111,7 +114,7 @@ services:
       schedule-service-db:
         condition: service_healthy
       school-structure-service:
-        condition: service_started
+        condition: service_healthy
 
   teaching-service:
     build:
@@ -135,7 +138,7 @@ services:
       teaching-service-db:
         condition: service_healthy
       school-structure-service:
-        condition: service_started
+        condition: service_healthy
 
   auth-service:
     build: ./backend/auth-service
@@ -156,6 +159,10 @@ services:
         target: DB_PASSWORD
     depends_on:
       auth-service-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      school-structure-service:
         condition: service_healthy
 
   auth-service-db:
@@ -280,9 +287,9 @@ services:
   kafka:
     image: apache/kafka:3.7.0
     # container_name: kafka
+    restart: unless-stopped
     networks:
       - school_internal_network
-      - school_network
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -300,6 +307,59 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    healthcheck:
+      test: [ "CMD", "/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092" ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+#    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - school_internal_network
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.2.0
+    restart: unless-stopped
+    ports:
+      - 3001:3000
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - school_internal_network
+    depends_on:
+      - prometheus
+
+  loki:
+    image: grafana/loki:3.7.10
+    restart: unless-stopped
+    volumes:
+      - loki_data:/loki
+    networks:
+      - school_internal_network
+
+  alloy:
+    image: grafana/alloy:v1.22.0
+    restart: unless-stopped
+    command: run /etc/alloy/config.alloy
+    volumes:
+      - ./monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    networks:
+      - school_internal_network
+    depends_on:
+      - loki
 
 volumes:
   auth_service_data:
@@ -307,6 +367,10 @@ volumes:
   school-structure_service_data:
   grade_service_data:
   schedule_service_data:
+  prometheus_data:
+  grafana_data:
+  loki_data:
+  alloy_data:
 
 networks:
   school_external_network:
@@ -316,9 +380,6 @@ networks:
   grade_network:
   schedule_network:
   teaching_network:
-  school_network:
-    driver: bridge
-    external: true
 
 configs:
   nginx_config:

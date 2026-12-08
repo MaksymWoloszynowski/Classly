@@ -2,6 +2,8 @@ server:
   port: 8084
 
 spring:
+  autoconfigure:
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   config:
     import: optional:configtree:/run/secrets/
   application:
@@ -15,7 +17,6 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
-      show-sql: true
 
   flyway:
     enabled: true
@@ -40,3 +41,19 @@ springdoc:
     path: /docs/teaching/v3/api-docs
   swagger-ui:
     path: /docs/teaching/swagger-ui.html
+
+management:
+  server:
+    port: 9091
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+logging:
+  structured:
+    format:
+      console: ecs
